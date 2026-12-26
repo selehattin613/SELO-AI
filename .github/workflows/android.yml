@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'SELO-asamal1.zip'
+      - 'SELO-asama1.zip'
       - '.github/workflows/android.yml'
 
 permissions:
