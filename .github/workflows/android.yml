@@ -26,58 +26,49 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Inspect repository
+      - name: Extract SELO-asama3
         run: |
-          echo "Repository structure:"
-          find . -maxdepth 5 -type f | sort | head -300
+          ZIP=$(find . -type f -iname "SELO-asama3.zip" | head -n 1)
 
-      - name: Locate Android Gradle project
-        id: locate
-        shell: bash
-        run: |
-          PROJECT=""
-
-          while IFS= read -r file; do
-            DIR=$(dirname "$file")
-
-            if [ -f "$DIR/app/build.gradle" ] || \
-               [ -f "$DIR/app/build.gradle.kts" ]; then
-              PROJECT="$DIR"
-              break
-            fi
-
-            if [ -f "$DIR/build.gradle" ] || \
-               [ -f "$DIR/build.gradle.kts" ]; then
-              PROJECT="$DIR"
-              break
-            fi
-          done < <(find . -type f \( \
-            -name settings.gradle -o \
-            -name settings.gradle.kts \
-          \))
-
-          if [ -z "$PROJECT" ]; then
-            echo "Android Gradle project not found."
-            echo "Expected settings.gradle and app/build.gradle."
+          if [ -z "$ZIP" ]; then
+            echo "SELO-asama3.zip bulunamadı!"
+            find . -maxdepth 3 -type f
             exit 1
           fi
 
-          echo "Project directory: $PROJECT"
+          mkdir -p extracted
+          unzip -o "$ZIP" -d extracted
+
+          echo "ZIP içeriği:"
+          find extracted -maxdepth 5 -type f | head -300
+
+      - name: Locate Android project
+        id: locate
+        run: |
+          SETTINGS=$(find extracted -type f \( \
+            -name settings.gradle -o \
+            -name settings.gradle.kts \
+          \) | head -n 1)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "Gradle settings dosyası bulunamadı!"
+            exit 1
+          fi
+
+          PROJECT=$(dirname "$SETTINGS")
+          echo "Proje: $PROJECT"
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Build Android APK
+      - name: Build APK
         working-directory: ${{ steps.locate.outputs.dir }}
         run: |
           if [ -f gradlew ]; then
             chmod +x gradlew
             ./gradlew assembleDebug --stacktrace
-          elif [ -f gradlew.bat ]; then
-            gradle assembleDebug --stacktrace
           else
-            echo "Gradle wrapper missing; using installed Gradle."
             gradle assembleDebug --stacktrace
           fi
 
@@ -85,6 +76,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: SELO-AI-APK
-          path: |
-            **/build/outputs/apk/debug/*.apk
+          path: extracted/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
