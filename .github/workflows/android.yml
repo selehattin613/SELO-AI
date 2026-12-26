@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'SELO-asama1.zip'
+      - 'SELO-asama2.zip'
       - '.github/workflows/android.yml'
 
 permissions:
@@ -21,7 +21,7 @@ jobs:
 
       - name: Extract project ZIP
         run: |
-          unzip -q SELO-asama1.zip -d extracted
+          unzip -q SELO-asama2.zip -d extracted
 
       - name: Find Android project
         id: locate
