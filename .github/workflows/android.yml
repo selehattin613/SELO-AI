@@ -5,7 +5,6 @@ on:
   push:
     paths:
       - '**'
-      - '.github/workflows/android.yml'
 
 permissions:
   contents: read
@@ -15,8 +14,17 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Get project
+      - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Show project structure
+        run: |
+          echo "ROOT:"
+          pwd
+          echo "FILES:"
+          ls -la
+          echo "GRADLE FILES:"
+          find . -maxdepth 6 \( -name gradlew -o -name settings.gradle -o -name settings.gradle.kts \) -print
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -26,48 +34,33 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          cmdline-tools-version: 12266719
 
-      - name: Find project
+      - name: Locate Gradle project
         id: project
+        shell: bash
         run: |
-          echo "Proje klasörleri:"
-          find . -name settings.gradle -o -name settings.gradle.kts
+          GRADLEW=$(find . -maxdepth 6 -type f -name gradlew | head -n 1)
 
-          if [ -f "extracted/selo/gradlew" ]; then
-            echo "dir=extracted/selo" >> "$GITHUB_OUTPUT"
-          elif [ -f "gradlew" ]; then
-            echo "dir=." >> "$GITHUB_OUTPUT"
-          else
-            echo "Gradle projesi bulunamadı!"
+          if [ -z "$GRADLEW" ]; then
+            echo "HATA: gradlew dosyası bulunamadı."
+            echo "Proje dosyaları:"
+            find . -maxdepth 6 -type f | head -n 200
             exit 1
           fi
 
-      - name: Grant Gradle permission
-        run: chmod +x "${{ steps.project.outputs.dir }}/gradlew"
+          PROJECT_DIR=$(dirname "$GRADLEW")
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Gradle projesi: $PROJECT_DIR"
 
       - name: Build APK
         working-directory: ${{ steps.project.outputs.dir }}
-        run: ./gradlew assembleDebug --stacktrace
-
-      - name: Find APK
-        id: apk
         run: |
-          APK_PATH=$(find "${{ steps.project.outputs.dir }}" -type f -name "*.apk" | head -n 1)
-
-          if [ -z "$APK_PATH" ]; then
-            echo "APK üretilemedi!"
-            find "${{ steps.project.outputs.dir }}" -type d -name build
-            exit 1
-          fi
-
-          echo "APK bulundu: $APK_PATH"
-          echo "path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: SELO-AI-APK
-          path: ${{ steps.apk.outputs.path }}
+          path: ${{ steps.project.outputs.dir }}/**/build/outputs/apk/**/*.apk
           if-no-files-found: error
