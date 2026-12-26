@@ -3,8 +3,8 @@ name: SELO AI Android APK
 on:
   workflow_dispatch:
   push:
-    paths:
-      - '**'
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -17,15 +17,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Show project structure
-        run: |
-          echo "ROOT:"
-          pwd
-          echo "FILES:"
-          ls -la
-          echo "GRADLE FILES:"
-          find . -maxdepth 6 \( -name gradlew -o -name settings.gradle -o -name settings.gradle.kts \) -print
-
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -35,32 +26,65 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Locate Gradle project
-        id: project
+      - name: Inspect repository
+        run: |
+          echo "Repository structure:"
+          find . -maxdepth 5 -type f | sort | head -300
+
+      - name: Locate Android Gradle project
+        id: locate
         shell: bash
         run: |
-          GRADLEW=$(find . -maxdepth 6 -type f -name gradlew | head -n 1)
+          PROJECT=""
 
-          if [ -z "$GRADLEW" ]; then
-            echo "HATA: gradlew dosyası bulunamadı."
-            echo "Proje dosyaları:"
-            find . -maxdepth 6 -type f | head -n 200
+          while IFS= read -r file; do
+            DIR=$(dirname "$file")
+
+            if [ -f "$DIR/app/build.gradle" ] || \
+               [ -f "$DIR/app/build.gradle.kts" ]; then
+              PROJECT="$DIR"
+              break
+            fi
+
+            if [ -f "$DIR/build.gradle" ] || \
+               [ -f "$DIR/build.gradle.kts" ]; then
+              PROJECT="$DIR"
+              break
+            fi
+          done < <(find . -type f \( \
+            -name settings.gradle -o \
+            -name settings.gradle.kts \
+          \))
+
+          if [ -z "$PROJECT" ]; then
+            echo "Android Gradle project not found."
+            echo "Expected settings.gradle and app/build.gradle."
             exit 1
           fi
 
-          PROJECT_DIR=$(dirname "$GRADLEW")
-          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Gradle projesi: $PROJECT_DIR"
+          echo "Project directory: $PROJECT"
+          echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
 
-      - name: Build APK
-        working-directory: ${{ steps.project.outputs.dir }}
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build Android APK
+        working-directory: ${{ steps.locate.outputs.dir }}
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --stacktrace
+          elif [ -f gradlew.bat ]; then
+            gradle assembleDebug --stacktrace
+          else
+            echo "Gradle wrapper missing; using installed Gradle."
+            gradle assembleDebug --stacktrace
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: SELO-AI-APK
-          path: ${{ steps.project.outputs.dir }}/**/build/outputs/apk/**/*.apk
+          path: |
+            **/build/outputs/apk/debug/*.apk
           if-no-files-found: error
